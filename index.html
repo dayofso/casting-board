@@ -50,7 +50,7 @@ main{max-width:760px;margin:0 auto;padding:20px 14px 48px}
 .msg{flex:1;display:grid;place-items:center;font-size:3cqw;color:var(--sub)}
 .full{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .note{margin:12px 2px 0;font-size:14px;color:var(--sub)}
-.nav{display:flex;justify-content:space-between;margin-top:14px}
+.nav{display:flex;justify-content:space-between;gap:8px;margin-top:14px}
 .nav button{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;
   padding:10px 16px;font:inherit;font-size:14px;cursor:pointer}
 .nav button:disabled{opacity:.35;cursor:default}
@@ -64,7 +64,7 @@ main{max-width:760px;margin:0 auto;padding:20px 14px 48px}
   <div class="meta"><h2 id="when"></h2><span id="count"></span></div>
   <div class="board" id="board"><div class="bd" id="bd"></div></div>
   <p class="note" id="note" hidden></p>
-  <div class="nav"><button id="prev">이전 공연</button><button id="next">다음 공연</button></div>
+  <div class="nav"><button id="prev">이전 공연</button><button id="save">이미지 저장</button><button id="next">다음 공연</button></div>
 </main>
 
 <script>
@@ -293,6 +293,84 @@ function show(i, noHash) {
   document.getElementById("next").disabled = cur === list.length - 1;
   if (!noHash) history.replaceState(null, "", "#" + key(p));
 }
+// ===== 이미지로 저장: 지금 보이는 보드를 그대로 1600×1200 그림으로 만들어 저장해요 =====
+const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+async function makeBoardCanvas() {
+  const board = document.getElementById("board"), br = board.getBoundingClientRect();
+  const W = 1600, H = 1200, S = W / br.width;
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const c = cv.getContext("2d");
+  await document.fonts.ready;
+  const cover = (img, x, y, w, h) => {
+    const r = Math.max(w / img.naturalWidth, h / img.naturalHeight), sw = w / r, sh = h / r;
+    c.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
+  };
+  const bg = await loadImg("images/bg.jpg").catch(() => null);
+  c.fillStyle = "#2a1b15"; c.fillRect(0, 0, W, H);
+  if (bg) cover(bg, 0, 0, W, H);
+  const full = board.querySelector(".full");
+  if (full && full.complete && full.naturalWidth) cover(full, 0, 0, W, H);
+
+  board.querySelectorAll(".pf").forEach(pf => {
+    const r = pf.getBoundingClientRect(), bw = parseFloat(getComputedStyle(pf).borderTopWidth) * S;
+    const x = (r.left - br.left) * S, y = (r.top - br.top) * S, w = r.width * S, h = r.height * S;
+    c.save();
+    c.shadowColor = "rgba(0,0,0,.45)"; c.shadowBlur = W * 0.02; c.shadowOffsetY = W * 0.008;
+    c.fillStyle = "#f1ebe2"; c.fillRect(x, y, w, h);
+    c.restore();
+    const ix = x + bw, iy = y + bw, iw = w - 2 * bw, ih = h - 2 * bw;
+    c.save();
+    c.beginPath(); c.rect(ix, iy, iw, ih); c.clip();
+    if (bg) cover(bg, 0, 0, W, H);
+    c.fillStyle = "rgba(0,0,0,.28)"; c.fillRect(ix, iy, iw, ih);
+    const im = pf.querySelector("img");
+    if (im && im.complete && im.naturalWidth) cover(im, ix, iy, iw, ih);
+    const g = c.createLinearGradient(0, iy + ih * 0.7, 0, iy + ih);
+    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.4)");
+    c.fillStyle = g; c.fillRect(ix, iy + ih * 0.7, iw, ih * 0.3);
+    c.restore();
+  });
+
+  board.querySelectorAll(".bt small, .bt b, .bt i, .pn, .rl, .msg").forEach(el => {
+    const node = [...el.childNodes].find(k => k.nodeType === 3 && k.textContent.trim());
+    if (!node) return;
+    const rg = document.createRange(); rg.selectNodeContents(node);
+    const r = rg.getBoundingClientRect(), cs = getComputedStyle(el), px = parseFloat(cs.fontSize) * S;
+    c.font = cs.fontStyle + " " + cs.fontWeight + " " + px + "px " + cs.fontFamily;
+    c.fillStyle = cs.color; c.textBaseline = "alphabetic";
+    const asc = c.measureText("가").fontBoundingBoxAscent || px * 0.88;
+    const x = (r.left - br.left) * S, y = (r.top - br.top) * S + asc;
+    const ls = cs.letterSpacing === "normal" ? 0 : parseFloat(cs.letterSpacing) * S;
+    if (!ls) { c.fillText(node.textContent.trim(), x, y); return; }
+    if ("letterSpacing" in c) { c.letterSpacing = ls + "px"; c.fillText(node.textContent.trim(), x, y); c.letterSpacing = "0px"; return; }
+    let cx = x;
+    for (const ch of node.textContent.trim()) { c.fillText(ch, cx, y); cx += c.measureText(ch).width + ls; }
+  });
+  return cv;
+}
+async function saveBoard() {
+  const btn = document.getElementById("save"), p = list[cur];
+  btn.disabled = true; btn.textContent = "저장 중…";
+  try {
+    const cv = await makeBoardCanvas();
+    const blob = await new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error("empty")), "image/png"));
+    const name = "캐스팅_" + p.date + "_" + p.time.replace(":", "") + ".png";
+    const file = new File([blob], name, { type: "image/png" });
+    if (matchMedia("(pointer:coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (e) {
+    alert("이미지를 만들지 못했어요. 파일을 그냥 열었다면 막힐 수 있어요. 깃허브 주소로 열어서 다시 눌러 주세요.");
+  } finally {
+    btn.disabled = false; btn.textContent = "이미지 저장";
+  }
+}
+document.getElementById("save").onclick = saveBoard;
 document.getElementById("prev").onclick = () => show(cur - 1);
 document.getElementById("next").onclick = () => show(cur + 1);
 document.addEventListener("keydown", e => {
