@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>바닷마을 다이어리 캐스팅보드</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f4ede3;--sub:#cdbfae;--line:rgba(255,255,255,.2);--accent:#ffd84a;--card:rgba(255,255,255,.06);
+  color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:#17100d;color:var(--ink);
+  font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;line-height:1.5}
+main{max-width:760px;margin:0 auto;padding:20px 14px 48px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.venue{margin:0 2px 12px;color:var(--sub);font-size:14px}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x proximity}
+.chip{flex:0 0 auto;scroll-snap-align:center;border:1.5px solid var(--line);background:var(--card);color:var(--ink);
+  border-radius:12px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;text-align:left;position:relative}
+.chip b{display:block;font-size:16px}
+.chip.past{opacity:.5}
+.chip.on{background:var(--ink);color:#2a1b15;border-color:var(--ink);opacity:1}
+.chip.today::after{content:"";position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.chip:focus-visible,.nav button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.meta{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:6px 2px 10px}
+.meta h2{margin:0;font-size:18px;letter-spacing:-.02em}
+.meta span{color:var(--sub);font-size:14px}
+
+/* ===== 4:3 캐스팅 보드. 안의 크기는 모두 보드 너비 기준(cqw)이라 화면이 달라져도 비율이 같아요 ===== */
+.board{position:relative;width:100%;aspect-ratio:4/3;container-type:size;overflow:hidden;border-radius:6px;
+  background:#2a1b15 url(images/bg.jpg) center/cover;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.bd{position:absolute;inset:0;display:flex;flex-direction:column;padding:4.2cqw 7.8cqw 3cqw}
+.bt{display:flex;align-items:baseline;gap:1.4cqw;white-space:nowrap;
+  font-family:"Noto Serif KR","Nanum Myeongjo","AppleMyungjo",serif;font-weight:400;color:#f4ede3}
+.bt small{font-size:2.5cqw}
+.bt b{font-size:4.8cqw;font-weight:400}
+.bt i{font-style:normal;font-size:4.2cqw;font-weight:600;letter-spacing:.03em}
+.rows{flex:1;display:flex;flex-direction:column;justify-content:center;gap:3cqw}
+.row{display:flex;justify-content:center;gap:3.2cqw}
+.pc{width:16.5cqw}
+.pf{position:relative;aspect-ratio:3/4;border:.35cqw solid #f1ebe2;background:rgba(0,0,0,.28);
+  box-shadow:0 .8cqw 2cqw rgba(0,0,0,.45);overflow:hidden}
+.pf img{display:block;width:100%;height:100%;object-fit:cover}
+.pf::after{content:"";position:absolute;inset:auto 0 0 0;height:30%;background:linear-gradient(transparent,rgba(0,0,0,.4));pointer-events:none}
+.pf .ph{display:grid;place-items:center;height:100%;font-size:6.5cqw;font-weight:700;color:rgba(255,255,255,.3)}
+.pn{position:absolute;left:0;right:0;bottom:1.2cqw;z-index:1;text-align:center;font-size:1.8cqw;font-weight:500;color:#fff;
+  text-shadow:0 0 .8cqw rgba(0,0,0,.9),0 0 .3cqw rgba(0,0,0,.9)}
+.rl{margin:1.4cqw 0 0;text-align:center;font-size:1.9cqw;letter-spacing:.02em;color:#f4ede3}
+.msg{flex:1;display:grid;place-items:center;font-size:3cqw;color:var(--sub)}
+.full{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.note{margin:12px 2px 0;font-size:14px;color:var(--sub)}
+.nav{display:flex;justify-content:space-between;margin-top:14px}
+.nav button{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;
+  padding:10px 16px;font:inherit;font-size:14px;cursor:pointer}
+.nav button:disabled{opacity:.35;cursor:default}
+</style>
+</head>
+<body>
+<main>
+  <h1 class="sr" id="h1"></h1>
+  <p class="venue" id="venue"></p>
+  <div class="strip" id="strip" role="tablist" aria-label="공연 일정"></div>
+  <div class="meta"><h2 id="when"></h2><span id="count"></span></div>
+  <div class="board" id="board"><div class="bd" id="bd"></div></div>
+  <p class="note" id="note" hidden></p>
+  <div class="nav"><button id="prev">이전 공연</button><button id="next">다음 공연</button></div>
+</main>
+
+<script>
+/* ====== 여기만 고치면 돼요 ====== */
+const SHOW = {
+  prefix: "연극",
+  title: "바닷마을 다이어리",
+  sub: "TODAY’S CAST",
+  venue: "예술의전당 자유소극장"
+};
+
+// 보드에 나오는 줄과 순서. [입력할 때 쓰는 이름, 카드 밑에 보이는 이름]
+const ROWS = [
+  [["사치", "사치"], ["요시노", "요시노"], ["치카", "치카"], ["스즈", "스즈"]],
+  [["후타", "후타"], ["미야코", "미야코 외"], ["시이나", "시이나 외"]]
+];
+
+// 배우 사진: images/actors/배우이름.jpg 로 올리고, 올린 배우 이름을 아래 PHOTOS에 추가하면 연결돼요. (지금은 19명 모두 들어 있어요)
+// (사진이 없는 배우는 찾지 않아서 콘솔에 에러가 쌓이지 않아요. 없으면 이름 첫 글자가 대신 나와요.)
+const ACTOR_DIR = "images/actors/";
+const PHOTO_EXT = ".jpg";
+const PHOTOS = [
+  // 사치
+  "전소민", "장희진", "박효주",
+  // 요시노
+  "서예화", "김재경", "김려은",
+  // 치카
+  "소주연", "이사계", "류이재",
+  // 스즈
+  "유나", "임하윤", "김소율",
+  // 후타
+  "김주안", "김승주", "최윤우",
+  // 시이나 외, 미야코 외
+  "이강욱", "하준호", "김정영", "이정미"
+];
+// 파일 이름이 다르면 여기서 직접 이어줘요. 예) "전소민": "images/actors/somin.png"
+const ACTORS = {};
+
+// 공연 일정. 기간(RUNS)만 적으면 날짜와 회차가 자동으로 만들어져요.
+// closed: 쉬는 요일 (0=일, 1=월, ... 6=토)
+// times: 평일(weekday) / 토요일(sat) / 일요일·공휴일(sun) 공연 시간
+// byDay: (선택) 특정 요일만 시간이 다를 때. 요일번호: [시간들] 예) 3(수요일)은 낮 공연이 있음
+const RUNS = [
+  { from: "2026-12-17", to: "2027-01-03", closed: [1],
+    times: { weekday: ["19:30"], sat: ["15:00", "19:30"], sun: ["14:00", "18:30"] } },
+  // 2차: 수요일에도 낮 공연이 있어서 byDay로 따로 적었어요
+  { from: "2027-01-04", to: "2027-01-24", closed: [1], byDay: { 3: ["15:00", "19:30"] },
+    times: { weekday: ["19:30"], sat: ["15:00", "19:30"], sun: ["14:00", "18:30"] } }
+  // 다음 일정이 나오면 여기에 같은 모양으로 한 덩어리 더 추가하면 돼요.
+];
+
+// 평일이라도 일요일 시간표로 가는 공휴일 (YYYY-MM-DD)
+const HOLIDAYS = ["2026-12-25", "2027-01-01"];
+
+// 캐스팅. C(...)에는 캐스트 스케줄 표의 칸 순서 그대로 적어요: 사치, 요시노, 치카, 스즈, 후타, 시이나, 미야코
+// 회차 키는 "날짜-시간(콜론 없이)". 입력하지 않은 회차는 "캐스팅이 발표되면 올라와요"로 나와요.
+// 지난 공연처럼 완성된 이미지를 쓰려면 { image: "images/파일.png", note: "막공" } 처럼 적어도 돼요 (note는 선택).
+const C = (a, b, c, d, e, f, g) => ({ cast: { "사치": a, "요시노": b, "치카": c, "스즈": d, "후타": e, "시이나": f, "미야코": g } });
+const CASTING = {
+  "2026-12-17-1930": C("전소민", "서예화", "소주연", "유나", "김주안", "이강욱", "김정영"),
+  "2026-12-18-1930": C("장희진", "김재경", "이사계", "임하윤", "김승주", "하준호", "이정미"),
+  "2026-12-19-1500": C("박효주", "김려은", "류이재", "김소율", "최윤우", "이강욱", "김정영"),
+  "2026-12-19-1930": C("장희진", "서예화", "류이재", "김소율", "김주안", "이강욱", "김정영"),
+  "2026-12-20-1400": C("전소민", "김재경", "이사계", "임하윤", "김승주", "하준호", "이정미"),
+  "2026-12-20-1830": C("박효주", "김려은", "이사계", "임하윤", "최윤우", "하준호", "이정미"),
+  "2026-12-22-1930": C("장희진", "김려은", "소주연", "김소율", "김주안", "하준호", "김정영"),
+  "2026-12-23-1930": C("전소민", "김재경", "류이재", "임하윤", "김승주", "하준호", "이정미"),
+  "2026-12-24-1930": C("박효주", "서예화", "소주연", "유나", "최윤우", "하준호", "김정영"),
+  "2026-12-25-1400": C("전소민", "김려은", "이사계", "유나", "김주안", "하준호", "이정미"),
+  "2026-12-25-1830": C("박효주", "김재경", "이사계", "유나", "김주안", "하준호", "이정미"),
+  "2026-12-26-1500": C("장희진", "서예화", "류이재", "김소율", "김승주", "이강욱", "김정영"),
+  "2026-12-26-1930": C("전소민", "김려은", "류이재", "김소율", "김승주", "이강욱", "김정영"),
+  "2026-12-27-1400": C("박효주", "김재경", "이사계", "임하윤", "최윤우", "이강욱", "이정미"),
+  "2026-12-27-1830": C("장희진", "서예화", "이사계", "임하윤", "최윤우", "이강욱", "이정미"),
+  "2026-12-29-1930": C("전소민", "서예화", "소주연", "김소율", "김승주", "하준호", "이정미"),
+  "2026-12-30-1930": C("박효주", "김재경", "소주연", "임하윤", "김주안", "하준호", "김정영"),
+  "2026-12-31-1930": C("장희진", "김려은", "이사계", "김소율", "최윤우", "하준호", "이정미"),
+  "2027-01-01-1400": C("박효주", "서예화", "류이재", "유나", "김승주", "이강욱", "김정영"),
+  "2027-01-01-1830": C("장희진", "김재경", "류이재", "유나", "김승주", "이강욱", "김정영"),
+  "2027-01-02-1500": C("전소민", "김려은", "이사계", "임하윤", "김주안", "하준호", "이정미"),
+  "2027-01-02-1930": C("박효주", "서예화", "이사계", "임하윤", "김주안", "하준호", "이정미"),
+  "2027-01-03-1400": C("장희진", "김려은", "류이재", "김소율", "최윤우", "이강욱", "김정영"),
+  "2027-01-03-1830": C("전소민", "김재경", "류이재", "김소율", "최윤우", "이강욱", "김정영"),
+  // ---- 2차 (1/4 ~ 1/24) ----
+  "2027-01-05-1930": C("박효주", "김려은", "소주연", "임하윤", "김승주", "하준호", "김정영"),
+  "2027-01-06-1500": C("전소민", "김재경", "이사계", "김소율", "최윤우", "하준호", "이정미"),
+  "2027-01-06-1930": C("장희진", "서예화", "류이재", "유나", "김주안", "하준호", "이정미"),
+  "2027-01-07-1930": C("박효주", "김려은", "류이재", "유나", "김승주", "이강욱", "이정미"),
+  "2027-01-08-1930": C("전소민", "서예화", "소주연", "유나", "최윤우", "하준호", "김정영"),
+  "2027-01-09-1500": C("장희진", "김재경", "이사계", "임하윤", "김주안", "하준호", "이정미"),
+  "2027-01-09-1930": C("박효주", "김려은", "이사계", "임하윤", "김주안", "하준호", "이정미"),
+  "2027-01-10-1400": C("전소민", "서예화", "류이재", "김소율", "김승주", "이강욱", "김정영"),
+  "2027-01-10-1830": C("장희진", "김재경", "류이재", "김소율", "최윤우", "이강욱", "김정영"),
+  "2027-01-12-1930": C("장희진", "김려은", "소주연", "유나", "김주안", "하준호", "이정미"),
+  "2027-01-13-1500": C("박효주", "서예화", "이사계", "김소율", "최윤우", "이강욱", "김정영"),
+  "2027-01-13-1930": C("전소민", "김재경", "류이재", "임하윤", "김승주", "이강욱", "김정영"),
+  "2027-01-14-1930": C("장희진", "김려은", "소주연", "유나", "김주안", "하준호", "이정미"),
+  "2027-01-15-1930": C("장희진", "김재경", "이사계", "유나", "최윤우", "하준호", "이정미"),
+  "2027-01-16-1500": C("전소민", "서예화", "류이재", "김소율", "김승주", "이강욱", "이정미"),
+  "2027-01-16-1930": C("전소민", "김려은", "류이재", "김소율", "김주안", "이강욱", "이정미"),
+  "2027-01-17-1400": C("박효주", "김재경", "류이재", "임하윤", "최윤우", "하준호", "김정영"),
+  "2027-01-17-1830": C("박효주", "서예화", "류이재", "임하윤", "김승주", "하준호", "김정영"),
+  "2027-01-19-1930": C("박효주", "김재경", "이사계", "유나", "김승주", "하준호", "이정미"),
+  "2027-01-20-1500": C("장희진", "김려은", "소주연", "임하윤", "최윤우", "하준호", "김정영"),
+  "2027-01-20-1930": C("장희진", "서예화", "류이재", "김소율", "김주안", "하준호", "김정영"),
+  "2027-01-21-1930": C("박효주", "김재경", "이사계", "유나", "김승주", "이강욱", "이정미"),
+  "2027-01-22-1930": C("전소민", "서예화", "이사계", "유나", "최윤우", "하준호", "이정미"),
+  "2027-01-23-1500": C("박효주", "김려은", "류이재", "임하윤", "김주안", "하준호", "이정미"),
+  "2027-01-23-1930": C("장희진", "김재경", "류이재", "임하윤", "김주안", "하준호", "이정미"),
+  "2027-01-24-1400": C("전소민", "서예화", "소주연", "김소율", "최윤우", "이강욱", "김정영"),
+  "2027-01-24-1830": C("전소민", "김려은", "소주연", "김소율", "김승주", "이강욱", "김정영")
+};
+/* =============================== */
+
+const DAYS = ["일","월","화","수","목","금","토"];
+const pad = n => String(n).padStart(2, "0");
+const at = p => new Date(p.date + "T" + p.time + ":00");
+const key = p => p.date + "-" + p.time.replace(":", "");
+const label = p => { const d = at(p); return (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + DAYS[d.getDay()] + ")"; };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+const list = [];
+RUNS.forEach(run => {
+  for (let d = new Date(run.from + "T00:00:00"), last = new Date(run.to + "T00:00:00"); d <= last; d.setDate(d.getDate() + 1)) {
+    const wd = d.getDay();
+    if (run.closed.includes(wd)) continue;
+    const date = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    const kind = wd === 0 ? "sun" : wd === 6 ? "sat" : "weekday";
+    const times = HOLIDAYS.includes(date) ? run.times.sun : (run.byDay && run.byDay[wd]) || run.times[kind];
+    times.forEach(time => list.push(Object.assign({ date, time }, CASTING[date + "-" + time.replace(":", "")])));
+  }
+});
+list.sort((a, b) => at(a) - at(b));
+const todayStr = (() => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); })();
+
+document.getElementById("h1").textContent = SHOW.title + " 캐스팅보드";
+document.getElementById("venue").textContent = SHOW.venue;
+document.title = SHOW.title + " 캐스팅보드";
+
+const strip = document.getElementById("strip");
+const chips = list.map((p, i) => {
+  const d = at(p), b = el("button", "chip" + (d < new Date() ? " past" : "") + (p.date === todayStr ? " today" : ""));
+  b.setAttribute("role", "tab");
+  b.innerHTML = "<b>" + (d.getMonth() + 1) + "/" + d.getDate() + " (" + DAYS[d.getDay()] + ")</b>" + p.time;
+  b.onclick = () => show(i);
+  strip.appendChild(b);
+  return b;
+});
+
+// 배우 사진 찾기: 맥에서 올린 파일 이름(자모 분리)까지 차례로 시도하고, 찾은 경로는 기억해요.
+const photoCache = {};
+function loadPhoto(actor, done) {
+  if (!ACTORS[actor] && !PHOTOS.includes(actor)) return;
+  if (actor in photoCache) { if (photoCache[actor]) done(photoCache[actor]); return; }
+  const names = [...new Set([actor.normalize("NFC"), actor.normalize("NFD")])];
+  const cands = ACTORS[actor] ? [ACTORS[actor]]
+    : names.map(n => ACTOR_DIR + encodeURIComponent(n) + PHOTO_EXT);
+  (function next() {
+    const src = cands.shift();
+    if (!src) { photoCache[actor] = null; return; }
+    const im = new Image();
+    im.onload = () => { photoCache[actor] = src; done(src); };
+    im.onerror = next;
+    im.src = src;
+  })();
+}
+
+function card(text, actor) {
+  const c = el("div", "pc"), pf = el("div", "pf");
+  if (actor) {
+    const ph = el("span", "ph", actor.charAt(0));
+    pf.appendChild(ph);
+    loadPhoto(actor, src => {
+      const im = new Image();
+      im.alt = actor;
+      im.src = src;
+      ph.remove();
+      pf.prepend(im);
+    });
+    pf.appendChild(el("div", "pn", actor));
+  }
+  c.append(pf, el("p", "rl", text));
+  return c;
+}
+
+function drawBoard(p) {
+  const bd = document.getElementById("bd");
+  bd.innerHTML = "";
+  if (p.image && !p.cast) {
+    const im = el("img", "full");
+    im.alt = label(p) + " " + p.time + " 캐스팅";
+    im.src = p.image;
+    bd.appendChild(im);
+    return;
+  }
+  const t = el("div", "bt");
+  t.append(el("small", "", SHOW.prefix), el("b", "", SHOW.title), el("i", "", SHOW.sub));
+  bd.appendChild(t);
+  if (p.cast) {
+    const rows = el("div", "rows");
+    ROWS.forEach(r => {
+      const row = el("div", "row");
+      r.forEach(([name, text]) => row.appendChild(card(text, p.cast[name])));
+      rows.appendChild(row);
+    });
+    bd.appendChild(rows);
+  } else {
+    bd.appendChild(el("div", "msg", "캐스팅이 발표되면 올라와요."));
+  }
+}
+
+let cur = 0;
+function show(i, noHash) {
+  if (!list.length) return;
+  cur = Math.max(0, Math.min(list.length - 1, i));
+  const p = list[cur];
+  chips.forEach((c, j) => { c.classList.toggle("on", j === cur); c.setAttribute("aria-selected", j === cur); });
+  chips[cur].scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  document.getElementById("when").textContent = label(p) + " " + p.time;
+  document.getElementById("count").textContent = (cur + 1) + " / " + list.length + "회차";
+  drawBoard(p);
+  const note = document.getElementById("note");
+  note.hidden = !p.note;
+  note.textContent = p.note || "";
+  document.getElementById("prev").disabled = cur === 0;
+  document.getElementById("next").disabled = cur === list.length - 1;
+  if (!noHash) history.replaceState(null, "", "#" + key(p));
+}
+document.getElementById("prev").onclick = () => show(cur - 1);
+document.getElementById("next").onclick = () => show(cur + 1);
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft") show(cur - 1);
+  if (e.key === "ArrowRight") show(cur + 1);
+});
+
+// 시작 화면: 주소의 #날짜-시간 → 아니면 지금 이후 첫 공연 → 아니면 마지막 공연
+const hash = location.hash.slice(1);
+let start = list.findIndex(p => key(p) === hash);
+if (start < 0) start = list.findIndex(p => at(p) >= new Date());
+if (start < 0) start = list.length - 1;
+show(start, true);
+</script>
+</body>
+</html>
